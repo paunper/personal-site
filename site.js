@@ -25,7 +25,7 @@ profile.metrics.forEach(item => {
 
 const projectDialog = $("#project-dialog");
 function openProject(project) {
-  $("#project-category").textContent = "实习实践 / " + project.category;
+  $("#project-category").textContent = (project.kind || "实习实践") + " / " + project.category;
   $("#project-context").textContent = project.context;
   $("#project-title").textContent = project.title;
   $("#project-subtitle").textContent = project.subtitle;
@@ -48,7 +48,7 @@ function projectCard(project) {
   art.append(el("span", "card-number", project.metric), el("span", "card-art-label", project.metricLabel));
   const copy = el("span", "card-copy");
   const footer = el("span", "card-footer");
-  footer.append(el("span", "", (project.company || "华运国际物流") + " · 实习实践"), el("strong", "", "展开详情"));
+  footer.append(el("span", "", (project.company || "华运国际物流") + " · " + (project.kind || "实习实践")), el("strong", "", "展开详情"));
   copy.append(el("span", "card-category", project.category), el("span", "card-title", project.title), el("span", "card-subtitle", project.subtitle), el("span", "card-summary", project.summary), footer);
   card.append(art, copy);
   card.addEventListener("click", () => openProject(project));
@@ -58,7 +58,7 @@ profile.projects.forEach(project => {
   $("#project-grid").append(projectCard(project));
 });
 profile.projects.slice(0, 3).forEach(project => $("#home-projects").append(projectCard(project)));
-$("#practice-count").textContent = profile.experience.length + " 段实习 · " + profile.projects.length + " 项实践";
+$("#practice-count").textContent = profile.experience.length + " 段经历 · " + profile.projects.length + " 项实践";
 function filterProjects(category) {
   let count = 0;
   $$("#project-grid .project-card").forEach(card => {
@@ -71,7 +71,7 @@ function filterProjects(category) {
     button.classList.toggle("active", selected);
     button.setAttribute("aria-pressed", String(selected));
   });
-  $("#filter-result").textContent = "显示 " + count + " 项实习实践" + (category === "全部" ? "" : " · " + category);
+  $("#filter-result").textContent = "显示 " + count + " 项实践" + (category === "全部" ? "" : " · " + category);
 }
 $$("[data-filter]").forEach(button => button.addEventListener("click", () => filterProjects(button.dataset.filter)));
 filterProjects("全部");
@@ -86,6 +86,7 @@ profile.experience.forEach(item => {
   const article = el("article", "experience-item");
   article.append(el("p", "experience-period", item.period), el("h3", "", item.company), el("p", "experience-role", item.role));
   if (item.companySize) article.append(el("p", "experience-company-size", "公司规模：" + item.companySize));
+  if (item.domain) article.append(el("p", "experience-domain", item.domain));
   const list = el("ul", "experience-highlights");
   item.highlights.forEach(highlight => {
     const row = el("li");
@@ -120,7 +121,7 @@ async function copyContact(value, label) {
   $("#profile-links").append(row);
 });
 function resumeText() {
-  const lines = [profile.name + " · " + profile.role, [profile.gender, profile.age + "岁", profile.phone, profile.email].join(" · "), "", "个人介绍", profile.bio, "", "实习经历"];
+  const lines = [profile.name + " · " + profile.role, [profile.gender, profile.age + "岁", profile.phone, profile.email].join(" · "), "", "个人介绍", profile.bio, "", "工作与实习经历"];
   profile.experience.forEach(item => {
     lines.push(experienceHeading(item));
     item.highlights.forEach(part => lines.push("• " + part.title + "：" + part.text));
@@ -149,7 +150,7 @@ function addMessage(role, text, sources = []) {
   if (sources.length) {
     const links = el("div", "message-sources");
     [...new Set(sources)].forEach(source => {
-      const link = el("a", "", "资料来源：" + (source === "about" ? "简历摘要" : "实习实践"));
+      const link = el("a", "", "资料来源：" + (source === "about" ? "简历摘要" : "经历与实践"));
       link.href = "#" + source;
       links.append(link);
     });
@@ -159,11 +160,11 @@ function addMessage(role, text, sources = []) {
 }
 function resetChat() {
   const welcome = el("div", "chat-welcome");
-  welcome.append(el("span", "welcome-symbol", "✳"), el("h2", "", "你好，我是" + profile.name + "。"), el("p", "", "你可以问我做过哪些工作、用过什么工具，或从一段实习经历开始了解我。"));
+  welcome.append(el("span", "welcome-symbol", "✳"), el("h2", "", "你好，我是" + profile.name + "。"), el("p", "", "你可以问我目前的工作、过去的实习、具体成果，或会使用哪些工具。"));
   chatLog.replaceChildren(welcome);
 }
 function experienceHeading(item) {
-  return [item.period, item.company, item.companySize && "公司规模：" + item.companySize, item.role].filter(Boolean).join(" · ");
+  return [item.period, item.company, item.companySize && "公司规模：" + item.companySize, item.role, item.domain].filter(Boolean).join(" · ");
 }
 function experienceAnswer(experiences = profile.experience) {
   return experiences.map(item => [experienceHeading(item), ...item.highlights.map(part => part.title + "：" + part.text)].join("\n\n")).join("\n\n");
@@ -180,33 +181,42 @@ function answerFor(question) {
     include([profile.name, profile.gender, profile.age + "岁"].join("，") + "。", "about");
   }
   const categories = [];
-  if (/选品|开品|开发|新品|立项|核算|利润率|回本|采购|打样|包装|样品|差异化|60|agent|品类趋势|差评|痛点|竞品分析/.test(text)) categories.push("development");
+  if (/礼品|欧洲站|旺季|空运|codex|200\s*件|10\s*款/.test(text)) categories.push("gifts");
+  else if (/选品|开品|开发|新品/.test(text)) categories.push("gifts", "development");
+  else if (/立项|核算|利润率|回本|采购|打样|包装|样品|差异化|60|agent|品类趋势|差评|痛点|竞品分析/.test(text)) categories.push("development");
   if (/listing|a\+|本地化|文案|sku|产品信息/.test(text)) categories.push("listing");
   if (/竞品|关键词|卖家精灵|asin|bsr/.test(text)) categories.push("research");
   if (/库存|fba|海外仓|erp|订单|发货|履约/.test(text)) categories.push("inventory");
   const companyMatches = profile.experience.filter(item =>
+    (text.includes("畅享") && item.company.includes("畅享")) ||
     (text.includes("欧品会") && item.company.includes("欧品会")) ||
     (text.includes("华运") && item.company.includes("华运"))
   );
   if (companyMatches.length) {
     include(experienceAnswer(companyMatches), "about");
+  } else if (/工具|软件|会用|会使用|sorftime|领星|赛狐|\btools?\b|\bsoftware\b/.test(text)) {
+    include("我会使用的工具包括：\n" + profile.tools.join("、") + "。", "about");
+  } else if (/(?:现在|目前|当前|最近|最新|在职).*(?:工作|公司|岗位|职位|经历|做什么)|(?:工作|公司|岗位|职位).*(?:现在|目前|当前|最新)/.test(text)) {
+    include(experienceAnswer(profile.experience.filter(item => item.period.includes("至今"))), "about");
   } else if (categories.length) {
     categories.forEach(id => {
       const project = profile.projects.find(item => item.id === id);
       include(project.subtitle + "\n" + project.context + "\n\n" + project.sections.map(item => item.title + "：" + item.text).join("\n\n"), "projects");
     });
+  } else if (/实习/.test(text) && !/工作|全部|所有|整体/.test(text)) {
+    include(experienceAnswer(profile.experience.filter(item => item.type !== "工作")), "about");
   } else if (/实习|经历|简历|履历|工作过|公司|experience|resume/.test(text)) {
     include(experienceAnswer(), "about");
   } else if (/实践|项目|作品|案例|做过|portfolio|project/.test(text)) {
-    include("以下实践整理自我在欧品会科技与华运国际物流的两段实习：\n\n" + profile.projects.map(item => item.subtitle + "\n" + item.context + "\n" + item.summary).join("\n\n") + "\n\n可以在“实习与实践”页面展开每项工作的详情。", "projects");
+    include("以下实践整理自我在畅享电子商务的工作，以及欧品会科技与华运国际物流的实习：\n\n" + profile.projects.map(item => item.subtitle + "\n" + item.context + "\n" + item.summary).join("\n\n") + "\n\n可以在“经历与实践”页面展开每项工作的详情。", "projects");
   } else if (/技能|工具|擅长|能力|skill|tools/.test(text)) {
-    include("我在两段实习中使用或接触的工具与方法包括：\n" + profile.skills.join("、") + "。\n\n具体工作覆盖选品开发、竞品分析、新品立项与核算、跨部门协同，以及内容优化、发货和库存管理。", "about");
+    include("我会使用或实践过的工具与方法包括：\n" + profile.skills.join("、") + "。\n\n已有工作与实习覆盖欧洲站礼品开发、Codex 辅助选品、竞品分析、新品立项与核算、跨部门协同，以及内容优化、发货和库存管理。", "about");
   } else if (!answers.length && /介绍|你好|名字|姓名|是谁|做什么|方向|职业|负责|跨境|开发|运营|about|name|hello|hi\b/.test(text)) {
     include(profile.bio, "about");
   }
   return answers.length
     ? {text:answers.join("\n\n"), sources}
-    : {text:"目前公开资料还没有覆盖这个问题。你可以问我个人介绍、两段实习、选品开发、新品成本核算、Listing 优化、库存管理或联系方式。", sources:[]};
+    : {text:"目前公开资料还没有覆盖这个问题。你可以问我当前工作、此前实习、礼品开发、Codex 辅助选品、常用工具、库存管理或联系方式。", sources:[]};
 }
 function ask(raw) {
   const question = raw.trim().slice(0, 400);
@@ -235,7 +245,7 @@ $("#reset-chat").addEventListener("click", resetChat);
 resetChat();
 
 const views = $$(".view");
-const routes = {home:"首页",chat:"资料问答",projects:"实习与实践",about:"简历摘要"};
+const routes = {home:"首页",chat:"资料问答",projects:"经历与实践",about:"简历摘要"};
 function showView(focusHeading = false) {
   const requested = location.hash.slice(1);
   if (requested === "main") return;
