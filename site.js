@@ -75,6 +75,93 @@ function filterProjects(category) {
 }
 $$("[data-filter]").forEach(button => button.addEventListener("click", () => filterProjects(button.dataset.filter)));
 filterProjects("全部");
+
+const products = profile.products || [];
+function productPhoto(product) {
+  const frame = el("div", "product-photo");
+  const image = el("img");
+  image.src = product.image;
+  image.alt = product.title + "：阅读主题手提袋、杯子、书签与礼盒组合";
+  image.width = 941;
+  image.height = 460;
+  image.decoding = "async";
+  frame.append(image);
+  return frame;
+}
+function amazonLink(product) {
+  const link = el("a", "button primary", "查看亚马逊商品");
+  link.href = product.url;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.setAttribute("aria-label", "查看亚马逊商品：" + product.title + "（新标签页）");
+  return link;
+}
+products.forEach((product, index) => {
+  const article = el("article", "product-case");
+  article.id = "product-" + product.asin.toLowerCase();
+  const hero = el("div", "panel product-hero");
+  const visual = el("div", "product-visual");
+  visual.append(el("span", "product-image-label", "PRODUCT / READING GIFTS"), productPhoto(product), el("p", "product-image-caption", "商品展示图 · 来自本人提供的截图"));
+  const intro = el("div", "product-intro");
+  const tags = el("div", "tag-list product-tags");
+  [product.role, product.market, "礼品套装"].forEach(tag => tags.append(el("span", "", tag)));
+  const facts = el("dl", "product-facts");
+  [["商品 ASIN", product.asin]].forEach(([label, value]) => {
+    const row = el("div");
+    row.append(el("dt", "", label), el("dd", "", value));
+    facts.append(row);
+  });
+  intro.append(tags, el("h2", "", product.title), el("p", "product-headline", product.headline), el("p", "product-description", product.description), facts, amazonLink(product));
+  hero.append(visual, intro);
+
+  const responsibility = el("section", "panel product-responsibility");
+  const responsibilityTitle = el("h2", "", "从选品到上架，我负责的工作。");
+  responsibilityTitle.id = "responsibility-" + product.asin.toLowerCase();
+  responsibility.setAttribute("aria-labelledby", responsibilityTitle.id);
+  const process = el("ol", "product-process");
+  product.process.forEach(step => {
+    const item = el("li");
+    item.append(el("h3", "", step.title), el("p", "", step.text));
+    process.append(item);
+  });
+  responsibility.append(el("p", "eyebrow", "MY CONTRIBUTION"), responsibilityTitle, el("p", "section-description", product.contribution), process);
+
+  const performance = el("section", "panel product-performance");
+  const performanceTitle = el("h2", "", "商品页面记录");
+  performanceTitle.id = "performance-" + product.asin.toLowerCase();
+  performance.setAttribute("aria-labelledby", performanceTitle.id);
+  const snapshot = el("div", "product-snapshot");
+  product.snapshot.forEach(stat => {
+    const item = el("div");
+    item.append(el("p", "product-stat", stat.value), el("p", "product-stat-label", stat.label));
+    snapshot.append(item);
+  });
+  const evidence = el("details", "product-evidence");
+  const original = el("img");
+  original.src = product.image;
+  original.alt = product.title + "的原始商品截图，包含 ASIN、价格、父体与子体近30天销量及评分记录";
+  original.width = 941;
+  original.height = 460;
+  original.loading = "lazy";
+  evidence.append(el("summary", "", "查看原始商品截图"), original);
+  performance.append(el("p", "eyebrow", "LISTING SNAPSHOT"), performanceTitle, snapshot, el("p", "product-snapshot-note", product.snapshotNote), evidence);
+  article.append(hero, responsibility, performance);
+  $("#product-portfolio").append(article);
+
+  if (index === 0) {
+    const homeVisual = el("a", "home-product-visual");
+    homeVisual.href = "#products";
+    homeVisual.setAttribute("aria-label", "查看产品作品集：" + product.title);
+    homeVisual.append(productPhoto(product));
+    const homeCopy = el("div", "home-product-copy");
+    const title = el("h2", "", "一款产品，六个开发环节。");
+    title.id = "home-product-title";
+    const link = el("a", "button secondary", "浏览产品作品集");
+    link.href = "#products";
+    homeCopy.append(el("p", "eyebrow", "PRODUCT PORTFOLIO / 独立开发"), title, el("h3", "", product.title), el("p", "", "已上架 " + product.market + "。从选品、竞品分析与成本核算，到设计沟通、包装打样和备货上架，记录我完整参与的一款产品。"), link);
+    $("#home-product").append(homeVisual, homeCopy);
+  }
+});
 $("[data-close]").addEventListener("click", () => projectDialog.close());
 $("#project-experience-link").addEventListener("click", () => projectDialog.close());
 projectDialog.addEventListener("click", event => {
@@ -127,6 +214,10 @@ function resumeText() {
     item.highlights.forEach(part => lines.push("• " + part.title + "：" + part.text));
     lines.push("");
   });
+  if (products.length) {
+    lines.push("代表产品");
+    products.forEach(product => lines.push(product.title + " · " + product.market + " · " + product.asin, product.contribution, "商品链接：" + product.url, ""));
+  }
   lines.push("工具与方法", profile.skills.join(" · "));
   return lines.join("\n");
 }
@@ -150,7 +241,7 @@ function addMessage(role, text, sources = []) {
   if (sources.length) {
     const links = el("div", "message-sources");
     [...new Set(sources)].forEach(source => {
-      const link = el("a", "", "资料来源：" + (source === "about" ? "简历摘要" : "经历与实践"));
+      const link = el("a", "", "资料来源：" + ({about:"简历摘要",projects:"经历与实践",products:"产品作品集"}[source] || "公开资料"));
       link.href = "#" + source;
       links.append(link);
     });
@@ -160,7 +251,7 @@ function addMessage(role, text, sources = []) {
 }
 function resetChat() {
   const welcome = el("div", "chat-welcome");
-  welcome.append(el("span", "welcome-symbol", "✳"), el("h2", "", "你好，我是" + profile.name + "。"), el("p", "", "你可以问我目前的工作、过去的实习、具体成果，或会使用哪些工具。"));
+  welcome.append(el("span", "welcome-symbol", "✳"), el("h2", "", "你好，我是" + profile.name + "。"), el("p", "", "你可以问我独立开发的产品、目前的工作、过去的实习，或会使用哪些工具。"));
   chatLog.replaceChildren(welcome);
 }
 function experienceHeading(item) {
@@ -192,7 +283,9 @@ function answerFor(question) {
     (text.includes("欧品会") && item.company.includes("欧品会")) ||
     (text.includes("华运") && item.company.includes("华运"))
   );
-  if (companyMatches.length) {
+  if (products.length && /b0hj4xdkcc|tuzeliya|阅读|读书|书迷|作品集|产品展示|独立开发.*(?:产品|什么)|(?:什么|哪些|展示|看看).*独立开发/.test(text)) {
+    products.forEach(product => include(product.title + " · " + product.market + "\nASIN：" + product.asin + "\n\n" + product.description + "\n\n" + product.contribution + "\n\n我负责的环节：\n" + product.process.map(step => step.title + "：" + step.text).join("\n") + "\n\n商品截图记录：\n" + product.snapshot.map(stat => stat.label + "：" + stat.value).join("\n") + "\n" + product.snapshotNote + "\n\n商品链接：" + product.url, "products"));
+  } else if (companyMatches.length) {
     include(experienceAnswer(companyMatches), "about");
   } else if (/工具|软件|会用|会使用|sorftime|领星|赛狐|\btools?\b|\bsoftware\b/.test(text)) {
     include("我会使用的工具包括：\n" + profile.tools.join("、") + "。", "about");
@@ -245,7 +338,7 @@ $("#reset-chat").addEventListener("click", resetChat);
 resetChat();
 
 const views = $$(".view");
-const routes = {home:"首页",chat:"资料问答",projects:"经历与实践",about:"简历摘要"};
+const routes = {home:"首页",chat:"资料问答",projects:"经历与实践",products:"产品作品集",about:"简历摘要"};
 function showView(focusHeading = false) {
   const requested = location.hash.slice(1);
   if (requested === "main") return;
