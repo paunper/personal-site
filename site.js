@@ -76,12 +76,20 @@ function filterProjects(category) {
 $$("[data-filter]").forEach(button => button.addEventListener("click", () => filterProjects(button.dataset.filter)));
 filterProjects("全部");
 
-const products = profile.products || [];
+let products = [];
+let portfolioUnlocked = false;
+let unlockAttempt = 0;
+const portfolioLockPanel = $("#portfolio-lock");
+const portfolioContainer = $("#product-portfolio");
+const portfolioPassword = $("#portfolio-password");
+const portfolioStatus = $("#portfolio-status");
+const portfolioUnlockButton = $("#unlock-portfolio");
+const portfolioLockButton = $("#lock-portfolio");
 function productPhoto(product) {
   const frame = el("div", "product-photo");
   const image = el("img");
   image.src = product.image;
-  image.alt = product.title + "：阅读主题手提袋、杯子、书签与礼盒组合";
+  image.alt = product.title + "的产品图片";
   image.width = 941;
   image.height = 460;
   image.decoding = "async";
@@ -96,12 +104,15 @@ function amazonLink(product) {
   link.setAttribute("aria-label", "查看亚马逊商品：" + product.title + "（新标签页）");
   return link;
 }
-products.forEach((product, index) => {
+function renderProducts(unlockedProducts) {
+products = unlockedProducts;
+portfolioContainer.replaceChildren();
+products.forEach(product => {
   const article = el("article", "product-case");
   article.id = "product-" + product.asin.toLowerCase();
   const hero = el("div", "panel product-hero");
   const visual = el("div", "product-visual");
-  visual.append(el("span", "product-image-label", "PRODUCT / READING GIFTS"), productPhoto(product), el("p", "product-image-caption", "商品展示图 · 来自本人提供的截图"));
+  visual.append(el("span", "product-image-label", "PRODUCT PORTFOLIO"), productPhoto(product), el("p", "product-image-caption", "商品展示图 · 来自本人提供的截图"));
   const intro = el("div", "product-intro");
   const tags = el("div", "tag-list product-tags");
   [product.role, product.market, "礼品套装"].forEach(tag => tags.append(el("span", "", tag)));
@@ -146,22 +157,81 @@ products.forEach((product, index) => {
   evidence.append(el("summary", "", "查看原始商品截图"), original);
   performance.append(el("p", "eyebrow", "LISTING SNAPSHOT"), performanceTitle, snapshot, el("p", "product-snapshot-note", product.snapshotNote), evidence);
   article.append(hero, responsibility, performance);
-  $("#product-portfolio").append(article);
-
-  if (index === 0) {
-    const homeVisual = el("a", "home-product-visual");
-    homeVisual.href = "#products";
-    homeVisual.setAttribute("aria-label", "查看产品作品集：" + product.title);
-    homeVisual.append(productPhoto(product));
-    const homeCopy = el("div", "home-product-copy");
-    const title = el("h2", "", "一款产品，六个开发环节。");
-    title.id = "home-product-title";
-    const link = el("a", "button secondary", "浏览产品作品集");
-    link.href = "#products";
-    homeCopy.append(el("p", "eyebrow", "PRODUCT PORTFOLIO / 独立开发"), title, el("h3", "", product.title), el("p", "", "已上架 " + product.market + "。从选品、竞品分析与成本核算，到设计沟通、包装打样和备货上架，记录我完整参与的一款产品。"), link);
-    $("#home-product").append(homeVisual, homeCopy);
+  portfolioContainer.append(article);
+});
+}
+function lockPortfolio() {
+  unlockAttempt++;
+  products = [];
+  portfolioUnlocked = false;
+  portfolioContainer.replaceChildren();
+  portfolioContainer.hidden = true;
+  portfolioLockPanel.hidden = false;
+  portfolioLockButton.hidden = true;
+  portfolioPassword.value = "";
+  portfolioPassword.disabled = false;
+  portfolioUnlockButton.disabled = false;
+  portfolioUnlockButton.textContent = "解锁作品集";
+  portfolioStatus.textContent = "";
+  $("#portfolio-unlock-form").removeAttribute("aria-busy");
+}
+function decodePortfolioBase64(value) {
+  return Uint8Array.from(atob(value), character => character.charCodeAt(0));
+}
+$("#portfolio-unlock-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!portfolioPassword.value || portfolioUnlockButton.disabled) return;
+  if (!window.crypto?.subtle) {
+    portfolioStatus.textContent = "当前浏览器无法解锁，请使用新版浏览器通过 HTTPS 打开网站。";
+    return;
+  }
+  const attempt = ++unlockAttempt;
+  let password = portfolioPassword.value;
+  portfolioPassword.value = "";
+  portfolioPassword.disabled = true;
+  portfolioUnlockButton.disabled = true;
+  portfolioUnlockButton.textContent = "正在解锁…";
+  portfolioStatus.textContent = "";
+  event.currentTarget.setAttribute("aria-busy", "true");
+  let stage = "load";
+  try {
+    const response = await fetch("portfolio.enc.json?v=20261202-lock1", {cache:"no-store"});
+    if (!response.ok) throw new Error("Portfolio unavailable");
+    const envelope = await response.json();
+    if (envelope.version !== 1 || envelope.algorithm !== "AES-GCM" || envelope.kdf?.name !== "PBKDF2" || envelope.kdf.hash !== "SHA-256" || envelope.kdf.iterations !== 600000) throw new Error("Unsupported portfolio format");
+    stage = "decrypt";
+    const encoder = new TextEncoder();
+    const material = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveKey"]);
+    password = "";
+    const key = await crypto.subtle.deriveKey({name:"PBKDF2", hash:"SHA-256", iterations:envelope.kdf.iterations, salt:decodePortfolioBase64(envelope.kdf.salt)}, material, {name:"AES-GCM", length:256}, false, ["decrypt"]);
+    const plaintext = await crypto.subtle.decrypt({name:"AES-GCM", iv:decodePortfolioBase64(envelope.iv), additionalData:encoder.encode("HT.AI private portfolio v1"), tagLength:128}, key, decodePortfolioBase64(envelope.data));
+    const payload = JSON.parse(new TextDecoder().decode(plaintext));
+    if (!Array.isArray(payload.products) || !payload.products.length) throw new Error("Invalid portfolio content");
+    if (attempt !== unlockAttempt || location.hash !== "#products") return;
+    renderProducts(payload.products);
+    portfolioUnlocked = true;
+    portfolioLockPanel.hidden = true;
+    portfolioContainer.hidden = false;
+    portfolioLockButton.hidden = false;
+    $("#products-title").focus({preventScroll:true});
+  } catch {
+    if (attempt === unlockAttempt) {
+      portfolioStatus.textContent = stage === "decrypt" ? "密码不正确，请重试。" : "作品暂时无法加载，请稍后重试。";
+    }
+  } finally {
+    password = "";
+    if (attempt === unlockAttempt) {
+      portfolioPassword.disabled = false;
+      portfolioUnlockButton.disabled = false;
+      portfolioUnlockButton.textContent = "解锁作品集";
+      $("#portfolio-unlock-form").removeAttribute("aria-busy");
+      if (!portfolioUnlocked) portfolioPassword.focus({preventScroll:true});
+    }
   }
 });
+portfolioLockButton.addEventListener("click", () => { lockPortfolio(); portfolioPassword.focus({preventScroll:true}); });
+window.addEventListener("pagehide", lockPortfolio);
+window.addEventListener("pageshow", event => { if (event.persisted) lockPortfolio(); });
 $("[data-close]").addEventListener("click", () => projectDialog.close());
 $("#project-experience-link").addEventListener("click", () => projectDialog.close());
 projectDialog.addEventListener("click", event => {
@@ -214,10 +284,6 @@ function resumeText() {
     item.highlights.forEach(part => lines.push("• " + part.title + "：" + part.text));
     lines.push("");
   });
-  if (products.length) {
-    lines.push("代表产品");
-    products.forEach(product => lines.push(product.title + " · " + product.market + " · " + product.asin, product.contribution, "商品链接：" + product.url, ""));
-  }
   lines.push("工具与方法", profile.skills.join(" · "));
   return lines.join("\n");
 }
@@ -283,8 +349,8 @@ function answerFor(question) {
     (text.includes("欧品会") && item.company.includes("欧品会")) ||
     (text.includes("华运") && item.company.includes("华运"))
   );
-  if (products.length && /b0hj4xdkcc|tuzeliya|阅读|读书|书迷|作品集|产品展示|独立开发.*(?:产品|什么)|(?:什么|哪些|展示|看看).*独立开发/.test(text)) {
-    products.forEach(product => include(product.title + " · " + product.market + "\nASIN：" + product.asin + "\n\n" + product.description + "\n\n" + product.contribution + "\n\n我负责的环节：\n" + product.process.map(step => step.title + "：" + step.text).join("\n") + "\n\n商品截图记录：\n" + product.snapshot.map(stat => stat.label + "：" + stat.value).join("\n") + "\n" + product.snapshotNote + "\n\n商品链接：" + product.url, "products"));
+  if (/作品集|产品展示|产品图片|商品链接|产品链接|独立开发.*(?:产品|什么)|(?:什么|哪些|展示|看看).*独立开发/.test(text)) {
+    include("产品作品集需要访问密码才能查看。请前往“产品作品集”栏目输入密码，解锁产品图片、开发过程与商品记录。", "products");
   } else if (companyMatches.length) {
     include(experienceAnswer(companyMatches), "about");
   } else if (/工具|软件|会用|会使用|sorftime|领星|赛狐|\btools?\b|\bsoftware\b/.test(text)) {
@@ -343,6 +409,7 @@ function showView(focusHeading = false) {
   const requested = location.hash.slice(1);
   if (requested === "main") return;
   const id = Object.hasOwn(routes, requested) ? requested : "home";
+  if (id !== "products") lockPortfolio();
   if (projectDialog.open) projectDialog.close();
   views.forEach(view => { view.hidden = view.id !== id; });
   $$(".main-nav a").forEach(link => {
