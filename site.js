@@ -88,10 +88,16 @@ const portfolioLockButton = $("#lock-portfolio");
 function productPhoto(product) {
   const frame = el("div", "product-photo");
   const image = el("img");
+  const size = product.imageSize || {width:941, height:460};
+  const crop = product.imageCrop || {x:47, y:75, width:321, height:372};
+  frame.style.aspectRatio = crop.width + " / " + crop.height;
+  image.style.width = size.width / crop.width * 100 + "%";
+  image.style.left = -crop.x / crop.width * 100 + "%";
+  image.style.top = -crop.y / crop.height * 100 + "%";
   image.src = product.image;
   image.alt = product.title + "的产品图片";
-  image.width = 941;
-  image.height = 460;
+  image.width = size.width;
+  image.height = size.height;
   image.decoding = "async";
   frame.append(image);
   return frame;
@@ -107,15 +113,30 @@ function amazonLink(product) {
 function renderProducts(unlockedProducts) {
 products = unlockedProducts;
 portfolioContainer.replaceChildren();
-products.forEach(product => {
+const choices = el("div", "portfolio-switcher");
+choices.setAttribute("role", "group");
+choices.setAttribute("aria-label", "选择要查看的产品");
+if (products.length > 1) portfolioContainer.append(choices);
+products.forEach((product, index) => {
   const article = el("article", "product-case");
   article.id = "product-" + product.asin.toLowerCase();
+  article.hidden = index !== 0;
+  const choice = el("button", "product-choice");
+  choice.type = "button";
+  choice.setAttribute("aria-pressed", String(index === 0));
+  choice.setAttribute("aria-controls", article.id);
+  choice.append(el("strong", "", product.shortTitle || product.title), el("span", "", product.market));
+  choice.addEventListener("click", () => {
+    portfolioContainer.querySelectorAll(".product-case").forEach((item, itemIndex) => { item.hidden = itemIndex !== index; });
+    choices.querySelectorAll("button").forEach((button, buttonIndex) => button.setAttribute("aria-pressed", String(buttonIndex === index)));
+  });
+  choices.append(choice);
   const hero = el("div", "panel product-hero");
   const visual = el("div", "product-visual");
   visual.append(el("span", "product-image-label", "PRODUCT PORTFOLIO"), productPhoto(product), el("p", "product-image-caption", "商品展示图 · 来自本人提供的截图"));
   const intro = el("div", "product-intro");
   const tags = el("div", "tag-list product-tags");
-  [product.role, product.market, "礼品套装"].forEach(tag => tags.append(el("span", "", tag)));
+  [product.role, product.market, product.category || "礼品套装"].forEach(tag => tags.append(el("span", "", tag)));
   const facts = el("dl", "product-facts");
   [["商品 ASIN", product.asin]].forEach(([label, value]) => {
     const row = el("div");
@@ -150,9 +171,9 @@ products.forEach(product => {
   const evidence = el("details", "product-evidence");
   const original = el("img");
   original.src = product.image;
-  original.alt = product.title + "的原始商品截图，包含 ASIN、价格、父体与子体近30天销量及评分记录";
-  original.width = 941;
-  original.height = 460;
+  original.alt = product.title + "的原始商品与数据截图";
+  original.width = product.imageSize?.width || 941;
+  original.height = product.imageSize?.height || 460;
   original.loading = "lazy";
   evidence.append(el("summary", "", "查看原始商品截图"), original);
   performance.append(el("p", "eyebrow", "LISTING SNAPSHOT"), performanceTitle, snapshot, el("p", "product-snapshot-note", product.snapshotNote), evidence);
@@ -195,7 +216,7 @@ $("#portfolio-unlock-form").addEventListener("submit", async event => {
   event.currentTarget.setAttribute("aria-busy", "true");
   let stage = "load";
   try {
-    const response = await fetch("portfolio.enc.json?v=20261202-lock1", {cache:"no-store"});
+    const response = await fetch("portfolio.enc.json?v=20261202-cases2", {cache:"no-store"});
     if (!response.ok) throw new Error("Portfolio unavailable");
     const envelope = await response.json();
     if (envelope.version !== 1 || envelope.algorithm !== "AES-GCM" || envelope.kdf?.name !== "PBKDF2" || envelope.kdf.hash !== "SHA-256" || envelope.kdf.iterations !== 600000) throw new Error("Unsupported portfolio format");
